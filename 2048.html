@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>2048 - Ranking with Player Names</title>
+    <style>
+        body {
+            display: flex;
+            flex-direction: row;
+            align-items: flex-start;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background-color: #faf8ef;
+            font-family: 'Arial', sans-serif;
+            padding-top: 50px;
+        }
+
+        /* ランキングエリア */
+        #ranking-container {
+            width: 280px;
+            margin-right: 40px;
+            background-color: #bbada0;
+            padding: 15px;
+            border-radius: 10px;
+            color: #f9f6f2;
+        }
+        #ranking-container h2 {
+            margin-top: 0;
+            text-align: center;
+            font-size: 20px;
+            border-bottom: 2px solid #f9f6f2;
+            padding-bottom: 5px;
+        }
+        #my-name-display {
+            text-align: center;
+            font-size: 14px;
+            margin-bottom: 10px;
+            background: rgba(0,0,0,0.1);
+            padding: 5px;
+            border-radius: 5px;
+        }
+        #ranking-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+        .ranking-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(249, 246, 242, 0.2);
+            font-size: 14px;
+        }
+        .rank-num { font-weight: bold; width: 25px; }
+        .rank-name { flex-grow: 1; padding-left: 5px; }
+        .rank-score { text-align: right; font-weight: bold; }
+
+        /* ゲームエリア */
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        #score {
+            font-size: 24px;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #776e65;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(4, 100px);
+            grid-template-rows: repeat(4, 100px);
+            gap: 15px;
+            background-color: #bbada0;
+            padding: 15px;
+            border-radius: 10px;
+            position: relative;
+        }
+        .cell {
+            width: 100px; height: 100px;
+            background-color: rgba(238, 228, 218, 0.35);
+            border-radius: 5px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 35px; font-weight: bold; color: #776e65;
+            transition: transform 0.1s ease-in-out, background-color 0.1s;
+        }
+        .merged { animation: pop 0.2s ease-in-out; }
+        @keyframes pop {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.15); }
+            100% { transform: scale(1); }
+        }
+        #game-over {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background-color: rgba(238, 228, 218, 0.85);
+            display: none; flex-direction: column; align-items: center; justify-content: center;
+            border-radius: 10px; z-index: 10;
+        }
+        #game-over p { font-size: 40px; font-weight: bold; color: #776e65; margin: 0; }
+        #retry-btn {
+            margin-top: 20px; padding: 10px 20px;
+            background-color: #8f7a66; color: #f9f6f2;
+            border: none; border-radius: 5px; cursor: pointer; font-size: 18px;
+        }
+
+        /* 数字の色 */
+        .n2 { background-color: #eee4da; }
+        .n4 { background-color: #ede0c8; }
+        .n8 { background-color: #f2b179; color: #f9f6f2; }
+        .n16 { background-color: #f59563; color: #f9f6f2; }
+        .n32 { background-color: #f67c5f; color: #f9f6f2; }
+        .n64 { background-color: #f65e3b; color: #f9f6f2; }
+        .n128 { background-color: #edcf72; color: #f9f6f2; font-size: 30px; }
+        .n256 { background-color: #edcc61; color: #f9f6f2; font-size: 30px; }
+        .n512 { background-color: #edc850; color: #f9f6f2; font-size: 30px; }
+        .n1024 { background-color: #edc53f; color: #f9f6f2; font-size: 25px; }
+        .n2048 { background-color: #edc22e; color: #f9f6f2; font-size: 25px; }
+    </style>
+</head>
+<body>
+
+    <div id="ranking-container">
+        <h2>Ranking</h2>
+        <div id="my-name-display">あなたの名前: <span id="player-name-val"></span></div>
+        <div id="ranking-list"></div>
+    </div>
+
+    <div id="game-container">
+        <div id="score">SCORE: 0</div>
+        <div class="grid" id="grid">
+            <div id="game-over">
+                <p>Game Over</p>
+                <button id="retry-btn" onclick="resetGame()">再チャレンジする</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const gridDisplay = document.getElementById('grid');
+        const scoreDisplay = document.getElementById('score');
+        const gameOverDisplay = document.getElementById('game-over');
+        const rankingListDisplay = document.getElementById('ranking-list');
+        const playerNameVal = document.getElementById('player-name-val');
+        
+        let score = 0;
+        let squares = [];
+        let myPlayerName = "";
+
+        // プレイヤー名の取得（なければ作成）
+        function initPlayerName() {
+            let savedName = localStorage.getItem('2048_player_name');
+            if (!savedName) {
+                const randomId = Math.floor(Math.random() * 1000000).toString().padStart(6, '0');
+                savedName = "Player " + randomId;
+                localStorage.setItem('2048_player_name', savedName);
+            }
+            myPlayerName = savedName;
+            playerNameVal.innerText = myPlayerName;
+        }
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+        function playSound(freq, type, duration, volume) {
+            const oscillator = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            oscillator.type = type;
+            oscillator.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            oscillator.connect(gain);
+            gain.connect(audioCtx.destination);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + duration);
+        }
+
+        function updateRankingDisplay() {
+            let rankings = JSON.parse(localStorage.getItem('2048_rankings_v2')) || [];
+            rankingListDisplay.innerHTML = '';
+            
+            for (let i = 0; i < 10; i++) {
+                const item = document.createElement('div');
+                item.className = 'ranking-item';
+                const data = rankings[i] || { name: "---", score: 0 };
+                item.innerHTML = `
+                    <span class="rank-num">${i + 1}.</span>
+                    <span class="rank-name">${data.name}</span>
+                    <span class="rank-score">${data.score.toLocaleString()}</span>
+                `;
+                rankingListDisplay.appendChild(item);
+            }
+        }
+
+        function saveScore(finalScore) {
+            if (finalScore <= 0) return;
+            let rankings = JSON.parse(localStorage.getItem('2048_rankings_v2')) || [];
+            
+            // スコアと名前をセットで保存
+            rankings.push({ name: myPlayerName, score: finalScore });
+            rankings.sort((a, b) => b.score - a.score);
+            rankings = rankings.slice(0, 10);
+            
+            localStorage.setItem('2048_rankings_v2', JSON.stringify(rankings));
+            updateRankingDisplay();
+        }
+
+        function createBoard() {
+            initPlayerName();
+            for (let i = 0; i < 16; i++) {
+                let cell = document.createElement('div');
+                cell.classList.add('cell');
+                gridDisplay.appendChild(cell);
+                squares.push(cell);
+            }
+            generate();
+            generate();
+            updateRankingDisplay();
+        }
+
+        function generate() {
+            let emptySquares = squares.filter(s => s.innerHTML === "");
+            if (emptySquares.length > 0) {
+                let randomSquare = emptySquares[Math.floor(Math.random() * emptySquares.length)];
+                randomSquare.innerHTML = Math.random() > 0.1 ? 2 : 4;
+                updateStyles();
+                checkGameOverLogic();
+            }
+        }
+
+        function updateStyles() {
+            squares.forEach(square => {
+                let val = square.innerHTML;
+                square.className = 'cell' + (val ? ' n' + val : '');
+            });
+        }
+
+        function move(direction) {
+            if (gameOverDisplay.style.display === 'flex') return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+
+            let hasMoved = false;
+            let hasMergedInMove = false;
+
+            for (let i = 0; i < 4; i++) {
+                let line = [];
+                for (let j = 0; j < 4; j++) {
+                    let idx = (direction === 'right' || direction === 'left') ? (i * 4 + j) : (j * 4 + i);
+                    line.push(parseInt(squares[idx].innerHTML) || 0);
+                }
+
+                if (direction === 'right' || direction === 'down') line.reverse();
+                let filtered = line.filter(num => num);
+                for (let k = 0; k < filtered.length - 1; k++) {
+                    if (filtered[k] === filtered[k + 1]) {
+                        filtered[k] *= 2;
+                        score += filtered[k];
+                        scoreDisplay.innerHTML = "SCORE: " + score;
+                        filtered.splice(k + 1, 1);
+                        hasMergedInMove = true;
+                    }
+                }
+                while (filtered.length < 4) filtered.push(0);
+                if (direction === 'right' || direction === 'down') filtered.reverse();
+
+                for (let j = 0; j < 4; j++) {
+                    let index = (direction === 'right' || direction === 'left') ? (i * 4 + j) : (j * 4 + i);
+                    let oldVal = squares[index].innerHTML;
+                    let newVal = filtered[j] === 0 ? "" : filtered[j];
+                    if (oldVal != newVal) {
+                        hasMoved = true;
+                        squares[index].innerHTML = newVal;
+                        if (newVal !== "" && oldVal !== "" && hasMergedInMove) {
+                            squares[index].classList.add('merged');
+                            setTimeout(() => squares[index].classList.remove('merged'), 200);
+                        }
+                    }
+                }
+            }
+
+            if (hasMoved) {
+                if (hasMergedInMove) playSound(523.25, 'sine', 0.15, 0.3);
+                else playSound(261.63, 'triangle', 0.08, 0.2);
+                generate();
+            }
+        }
+
+        function control(e) {
+            if ([37, 38, 39, 40].includes(e.keyCode)) {
+                e.preventDefault();
+                move(e.keyCode === 37 ? 'left' : e.keyCode === 38 ? 'up' : e.keyCode === 39 ? 'right' : 'down');
+            }
+        }
+        document.addEventListener('keydown', control);
+
+        function checkGameOverLogic() {
+            if (squares.some(s => s.innerHTML === "")) return;
+            for (let i = 0; i < 16; i++) {
+                let val = squares[i].innerHTML;
+                if ((i % 4 < 3 && val === squares[i + 1].innerHTML) || 
+                    (i < 12 && val === squares[i + 4].innerHTML)) return;
+            }
+            gameOverDisplay.style.display = 'flex';
+            playSound(110, 'sawtooth', 0.6, 0.3);
+            saveScore(score);
+        }
+
+        function resetGame() {
+            score = 0;
+            scoreDisplay.innerHTML = "SCORE: 0";
+            gameOverDisplay.style.display = 'none';
+            squares.forEach(s => { s.innerHTML = ""; s.className = 'cell'; });
+            generate(); generate();
+        }
+
+        createBoard();
+    </script>
+</body>
+</html>
